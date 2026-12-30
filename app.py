@@ -344,7 +344,7 @@ def url_convert():
         cookies_file = os.environ.get("YTDLP_COOKIES_FILE")
 
         if cookies_file and Path(cookies_file).is_file():
-        options["cookiefile"] = cookies_file
+            options["cookiefile"] = cookies_file
         if operation == "mp3":
             options["format"] = "bestaudio/best"
             options["postprocessors"] = [{
