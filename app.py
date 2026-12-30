@@ -555,11 +555,11 @@ def url_convert():
         )
 
     except Exception as error:
-        print("URL conversion error:", str(error)[:1000])
+    app.logger.exception("URL conversion failed")
 
-        return jsonify(
-            error=f"URL processing failed: {str(error)[:700]}"
-        ), 400
+    return jsonify(
+        error="URL processing failed. Please check Render logs for details."
+    ), 400
 
 
 # --------------------------------------------------
