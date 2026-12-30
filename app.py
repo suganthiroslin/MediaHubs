@@ -341,10 +341,19 @@ def url_convert():
             "no_warnings": True,
             "max_filesize": 300 * 1024 * 1024
         }
+        # Load YouTube cookies from a Render Secret File, if configured.
+        # Do not print the cookie contents or expose the file path in logs.
         cookies_file = os.environ.get("YTDLP_COOKIES_FILE")
+        cookies_available = bool(
+            cookies_file and Path(cookies_file).is_file()
+        )
 
-        if cookies_file and Path(cookies_file).is_file():
+        if cookies_available:
             options["cookiefile"] = cookies_file
+            print("YouTube cookies file found and configured.")
+        else:
+            print("YouTube cookies file NOT found; continuing without cookies.")
+
         if operation == "mp3":
             options["format"] = "bestaudio/best"
             options["postprocessors"] = [{
@@ -363,7 +372,7 @@ def url_convert():
         with yt_dlp.YoutubeDL(options) as downloader:
             downloader.download([url])
 
-        if not expected_output.is_file():
+        if not expected_output.is_file() or expected_output.stat().st_size == 0:
             raise RuntimeError(
                 "The output file was not created. This source may not provide "
                 "the selected format or may not be supported by yt-dlp."
