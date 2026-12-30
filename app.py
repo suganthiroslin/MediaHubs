@@ -341,7 +341,10 @@ def url_convert():
             "no_warnings": True,
             "max_filesize": 300 * 1024 * 1024
         }
+        cookies_file = os.environ.get("YTDLP_COOKIES_FILE")
 
+        if cookies_file and Path(cookies_file).is_file():
+        options["cookiefile"] = cookies_file
         if operation == "mp3":
             options["format"] = "bestaudio/best"
             options["postprocessors"] = [{
