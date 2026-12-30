@@ -429,6 +429,7 @@ def trim():
 # YOUTUBE / URL CONVERSION
 # --------------------------------------------------
 
+
 @app.route("/url-convert", methods=["POST"])
 def url_convert():
     try:
@@ -438,33 +439,22 @@ def url_convert():
         operation = str(data.get("operation", "")).lower()
 
         if not isinstance(url, str):
-            return jsonify(
-                error="Please enter a valid HTTPS URL."
-            ), 400
+            return jsonify(error="Please enter a valid HTTPS URL."), 400
 
         url = url.strip()
         parsed = urlparse(url)
 
         if parsed.scheme != "https" or not parsed.hostname:
-            return jsonify(
-                error="Please enter a valid HTTPS URL."
-            ), 400
+            return jsonify(error="Please enter a valid HTTPS URL."), 400
 
         if operation not in ("mp3", "mp4"):
-            return jsonify(
-                error="Please select MP3 or MP4."
-            ), 400
+            return jsonify(error="Please select MP3 or MP4."), 400
 
-        # ------------------------------------------
-        # YT-DLP CONFIGURATION
-        # ------------------------------------------
-
+        # Unique output filename
         job_id = uuid.uuid4().hex
+        output_template = str(OUTPUT_DIR / f"{job_id}.%(ext)s")
 
-        output_template = str(
-            OUTPUT_DIR / f"{job_id}.%(ext)s"
-        )
-
+        # yt-dlp configuration
         options = {
             "outtmpl": output_template,
             "noplaylist": True,
@@ -479,32 +469,28 @@ def url_convert():
             "overwrites": True
         }
 
-        # ------------------------------------------
-        # LOAD RENDER SECRET FILE
-        # ------------------------------------------
-
+        # Load Render Secret File
         cookies_file = os.environ.get("YTDLP_COOKIES_FILE")
 
-        cookies_available = bool(
-            cookies_file
+        cookies_available = (
+            bool(cookies_file)
             and Path(cookies_file).is_file()
             and Path(cookies_file).stat().st_size > 0
         )
 
-        print("YouTube cookies file available:", cookies_available)
+        app.logger.info(
+            "YouTube cookies file available: %s",
+            cookies_available
+        )
 
         if cookies_available:
             options["cookiefile"] = cookies_file
-            print("YouTube cookies configured.")
+            app.logger.info("YouTube cookies configured.")
         else:
-            print("WARNING: YouTube cookies are not configured.")
+            app.logger.warning("YouTube cookies are not configured.")
 
-        # ------------------------------------------
-        # MP3 SETTINGS
-        # ------------------------------------------
-
+        # MP3 configuration
         if operation == "mp3":
-
             options["format"] = "bestaudio/best"
 
             options["postprocessors"] = [{
@@ -515,12 +501,8 @@ def url_convert():
 
             expected_output = OUTPUT_DIR / f"{job_id}.mp3"
 
-        # ------------------------------------------
-        # MP4 SETTINGS
-        # ------------------------------------------
-
+        # MP4 configuration
         else:
-
             options["format"] = (
                 "bestvideo[ext=mp4]+bestaudio[ext=m4a]"
                 "/best[ext=mp4]/best"
@@ -530,36 +512,39 @@ def url_convert():
 
             expected_output = OUTPUT_DIR / f"{job_id}.mp4"
 
-        # ------------------------------------------
-        # DOWNLOAD
-        # ------------------------------------------
+        # Download
+        with yt_dlp.YoutubeDL(options) as downloader:
+            downloader.download([url])
 
-        try:
-            with yt_dlp.YoutubeDL(options) as downloader:
-                downloader.download([url])
-
-        except yt_dlp.utils.DownloadError as error:
-            print("yt-dlp download failed:", str(error)[:1000])
-
-            raise RuntimeError(
-                "YouTube could not provide this video. "
-                "Check the cookie configuration, cookie validity, "
-                "and whether YouTube is restricting the server."
-            )
-
+        # Verify output
         check_output_file(expected_output)
 
         return jsonify(
             message=f"{operation.upper()} conversion completed successfully.",
             download=f"/download/{expected_output.name}"
-        )
+        ), 200
 
-    except Exception as error:
-    app.logger.exception("URL conversion failed")
+    except yt_dlp.utils.DownloadError:
+        app.logger.exception("Actual yt-dlp download error")
 
-    return jsonify(
-        error="URL processing failed. Please check Render logs for details."
-    ), 400
+        return jsonify(
+            error="YouTube download failed. Check Render logs for the actual error."
+        ), 400
+
+    except subprocess.TimeoutExpired:
+        app.logger.exception("YouTube processing timed out")
+
+        return jsonify(
+            error="Download took too long. Please try again."
+        ), 408
+
+    except Exception:
+        app.logger.exception("URL conversion failed")
+
+        return jsonify(
+            error="URL processing failed. Check Render logs for details."
+        ), 400
+
 
 
 # --------------------------------------------------
